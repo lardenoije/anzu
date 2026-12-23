@@ -1,0 +1,34 @@
+# Hooks that run on every commit. Install once per clone with:  pre-commit install
+# This installs both the pre-commit hook (checks staged files) and the commit-msg hook
+# (checks the commit message). Never bypass them (no `git commit --no-verify`).
+default_install_hook_types: [pre-commit, commit-msg]
+
+repos:
+  - repo: local
+    hooks:
+      # The data guard: blocks data formats, files over 1 MB, notebooks, home-directory
+      # paths and private strings from the local deny-list (.git/info/anzu-denylist).
+      # Plain Python without dependencies, so it works even outside the conda environment.
+      - id: data-guard
+        name: data guard (files)
+        entry: python scripts/data_guard.py
+        language: python
+        stages: [pre-commit]
+      - id: data-guard-commit-msg
+        name: data guard (commit message)
+        entry: python scripts/data_guard.py --commit-msg
+        language: python
+        stages: [commit-msg]
+      # ruff from the active environment, so the version matches the one used in CI.
+      - id: ruff-check
+        name: ruff check
+        entry: ruff check --fix
+        language: system
+        types: [python]
+        stages: [pre-commit]
+      - id: ruff-format
+        name: ruff format
+        entry: ruff format
+        language: system
+        types: [python]
+        stages: [pre-commit]

@@ -1,0 +1,119 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "anzu-spatial"
+version = "0.1.0"
+description = "Cell-level analysis of Xenium spatial transcriptomics and multiplexed protein imaging (for example CODEX) of the same tissue section, together or on their own, with distances to stained structures."
+# The readme is filled in at build time by hatch_build.py: README.md with full addresses
+# for its links, so they also work on PyPI.
+dynamic = ["readme"]
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+authors = [{ name = "Roy Lardenoije" }]
+keywords = ["spatial transcriptomics", "multiplexed imaging", "Xenium", "CODEX", "single cell"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+# Core dependencies, kept to a minimum.
+dependencies = [
+    "anndata>=0.11",
+    "dask>=2024.12",
+    "igraph>=0.11",                       # Leiden clustering in scanpy (GPL-2.0-or-later; imported only)
+    "jinja2>=3.1",
+    "matplotlib>=3.9",
+    "mudata>=0.3",
+    "muon>=0.1.7",
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "pydantic>=2.8",
+    "pyyaml>=6.0",
+    "scanpy>=1.11",
+    "scikit-image>=0.26",                 # max_size of remove_small_objects and _holes
+    "shapely>=2.0",
+    "spatialdata>=0.4",
+    "spatialdata-io>=0.2",
+    "tifffile>=2024.8.10",
+    "typer>=0.12",
+    "zarr>=3.0",
+]
+
+[project.optional-dependencies]
+dev = ["pre-commit>=3.8", "pytest>=8.3", "pytest-cov>=5.0", "ruff>=0.8"]
+mofa = ["mofapy2>=0.7"]
+harmony = ["harmonypy>=0.0.10"]
+docs = ["mkdocs-material>=9.5", "mkdocstrings[python]>=0.26"]
+
+[project.urls]
+Homepage = "https://github.com/lardenoije/anzu"
+Documentation = "https://lardenoije.github.io/anzu/"
+Changelog = "https://lardenoije.github.io/anzu/changelog/"
+Issues = "https://github.com/lardenoije/anzu/issues"
+
+[project.scripts]
+anzu = "anzu.cli:app"
+
+[tool.hatch.metadata.hooks.custom]   # hatch_build.py: the README for PyPI
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/anzu"]
+
+# The R script that builds the Seurat object lives in r/ (with its testthat tests) and is
+# shipped inside the package, so `anzu export --to seurat` finds it after a pip install.
+[tool.hatch.build.targets.wheel.force-include]
+"r/anzu_to_seurat.R" = "anzu/r/anzu_to_seurat.R"
+
+# ---- ruff: formatting and linting -------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # import sorting
+    "UP",       # modern Python syntax
+    "B",        # likely bugs
+    "D",        # docstrings (a docstring on every function)
+    "ANN",      # type hints (type hints on all public functions)
+    "NPY",      # numpy-specific checks
+    "RUF",
+]
+ignore = [
+    "D105",     # magic methods do not need a docstring
+    "ANN401",   # allow typing.Any where it is genuinely any
+    "RUF001", "RUF002", "RUF003",  # allow µ and × in strings and comments
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+# Tests document themselves through their names; type hints on fixtures add little.
+"tests/**" = ["D", "ANN"]
+
+# ---- pytest -----------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+filterwarnings = [
+    # Third-party deprecation noise that anzu cannot fix; anzu's own warnings still show.
+    "ignore::DeprecationWarning:dask.*",
+    "ignore::FutureWarning:spatialdata.*",
+    "ignore::DeprecationWarning:anndata.*",
+    "ignore::DeprecationWarning:spatialdata_io.*",
+    "ignore::FutureWarning:anndata.*",
+    "ignore::FutureWarning:spatialdata_io.*",
+]

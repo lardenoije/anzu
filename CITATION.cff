@@ -1,0 +1,79 @@
+cff-version: 1.2.0
+message: "If you use anzu, please cite it as below, and cite the tools it builds on (see the README)."
+title: "anzu: cell-level combination of spatial transcriptomics and protein imaging"
+type: software
+authors:
+  - family-names: Lardenoije
+    given-names: Roy
+license: BSD-3-Clause
+version: 0.1.0
+date-released: "2026-12-23"   # ISO 8601, as the CFF format requires
+repository-code: "https://github.com/lardenoije/anzu"
+url: "https://lardenoije.github.io/anzu/"
+abstract: >-
+  anzu packages a workflow that combines 10x Genomics Xenium spatial transcriptomics with
+  multiplexed protein imaging (for example CODEX/PhenoCycler) of the same tissue section, cell by
+  cell: protein quantification in the Xenium cell outlines, quality control of registration,
+  channels and cells, RNA and protein agreement, clustering of each modality and both together,
+  distances from cells and transcripts to stained structures such as amyloid plaques, a report,
+  and exports for Seurat and SpatialData. It also works with Xenium data only, and with a protein
+  image only when cell outlines are provided.
+keywords:
+  - spatial transcriptomics
+  - multiplexed imaging
+  - Xenium
+  - CODEX
+references:
+  # The conceptual basis of anzu (see Credits in the README); anzu contains no code from it.
+  - type: software
+    title: "xenium-codex-workflow"
+    repository-code: "https://github.com/joanagoncalveslab/xenium-codex-workflow"
+    authors:
+      - family-names: Lardenoije
+        given-names: Roy
+    institution:
+      name: "Delft University of Technology"
+    notes: "The original workflow for integrating Xenium with registered CODEX imaging, on which the concept of anzu is based."
+  # The distance analysis follows this preprint. Replace by the journal article once published.
+  - type: article
+    title: "Integrative Spatial Omics for Systems-Level Mapping of Pathological Niches"
+    authors:
+      - family-names: Kruse
+        given-names: Angela R.S.
+      - family-names: Lardenoije
+        given-names: Roy
+      - family-names: Migas
+        given-names: Lukasz G.
+      - family-names: Scott
+        given-names: Claire F.
+      - family-names: Marshall
+        given-names: Cody
+      - family-names: Malek
+        given-names: Morad C.
+      - family-names: Eskaros
+        given-names: Adel
+      - family-names: Pham
+        given-names: Thai
+      - family-names: Aamodt
+        given-names: Kristie
+      - family-names: Colley
+        given-names: Madeline
+      - family-names: Ventura-Antunes
+        given-names: Lissa
+      - family-names: Farrow
+        given-names: Melissa A.
+      - family-names: Van de Plas
+        given-names: Raf
+      - family-names: Goncalves
+        given-names: Joana
+      - family-names: Schrag
+        given-names: Matthew
+      - family-names: Powers
+        given-names: Alvin C.
+      - family-names: Spraggins
+        given-names: Jeffrey M.
+    journal: "bioRxiv"
+    year: 2025
+    doi: "10.1101/2025.09.12.675904"
+    url: "https://doi.org/10.1101/2025.09.12.675904"
+    notes: "Preprint. The approach of the distance analysis is described in the section 'Integration of spatial transcriptomics and histopathology'."

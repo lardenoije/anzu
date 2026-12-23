@@ -1,0 +1,57 @@
+# ---- Data: never committed -----------------------------------------------------------------
+# The pre-commit data guard enforces the same rules; this file only keeps `git status` clean.
+*.tif
+*.tiff
+*.zarr/
+*.zarr.zip
+*.h5
+*.h5ad
+*.h5mu
+*.hdf5
+*.loom
+*.parquet
+*.rds
+*.RData
+*.rda
+*.mtx
+*.npy
+*.npz
+*.pkl
+*.csv.gz
+*.qpdata
+*.qpproj
+*.xenium
+*.ipynb
+# Office documents and their lock files
+*.docx
+*.xlsx
+*.pptx
+~$*
+
+# Run outputs, wherever someone points output_dir by mistake
+anzu_out/
+output/
+outputs/
+
+# ---- Python -------------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# ---- Documentation build --------------------------------------------------------------------
+site/
+
+# ---- Editors and operating systems ------------------------------------------------------------
+.DS_Store
+.vscode/
+.idea/
+.Rhistory
+.Rproj.user/

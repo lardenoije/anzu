@@ -1,0 +1,91 @@
+# Documentation site, built with MkDocs and the Material theme.
+# Build locally:   mkdocs build --strict    (writes site/, which is not committed)
+# Preview locally: mkdocs serve             (http://127.0.0.1:8000)
+# Needs the docs extra: pip install -e ".[docs]"
+site_name: anzu
+site_description: Cell-level combination of spatial transcriptomics and protein imaging of the same tissue section
+site_url: https://lardenoije.github.io/anzu/
+repo_url: https://github.com/lardenoije/anzu
+repo_name: lardenoije/anzu
+edit_uri: edit/main/docs/
+docs_dir: docs
+site_dir: site
+strict: true                      # warnings (for example broken links) fail the build
+
+theme:
+  name: material
+  logo: logo/anzu-mark.svg        # docs/logo/, also used by README.md
+  favicon: logo/anzu-mark.svg
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+  palette:
+    # Follow the reader's system setting, with a toggle. A white (light) or black (dark)
+    # header keeps both colors of the logo visible.
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: white
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: black
+      toggle: {icon: material/weather-sunny, name: Light mode}
+
+# Build-time hooks (scripts/mkdocs_hooks.py): adapt README links for the site, and fill in
+# the configuration reference from the code.
+hooks:
+  - scripts/mkdocs_hooks.py
+
+nav:
+  - Home: index.md
+  - Tutorial: tutorial.md
+  - CODEX on its own: protein_only.md
+  - Methods and design choices: methods.md
+  - Outputs and exports: exports.md
+  - Structures and curation: structures.md
+  - Proximity to structures: proximity.md
+  - Configuration reference: configuration.md
+  - Python API:
+      - Overview: api/index.md
+      - Quantification: api/quantify.md
+      - Quality control: api/qc.md
+      - Agreement and clustering: api/analysis.md
+      - Structures: api/structures.md
+      - Proximity: api/proximity.md
+      - Exports: api/export.md
+      - Images, inputs and geometry: api/io.md
+      - Synthetic data: api/synthetic.md
+  - Development: development.md
+  - Changelog: changelog.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.snippets:
+      base_path: ["."]            # paths relative to the repository root
+      check_paths: true           # a missing included file fails the build
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: numpy
+            show_source: false
+            show_root_heading: true
+            show_root_full_path: false
+            members_order: source
+            filters: ["!^_"]        # public names only
+            heading_level: 2

@@ -1,0 +1,96 @@
+# Continuous integration (CI): runs on every push and pull request.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  package:
+    # Builds the source distribution and the wheel as the release workflow does, and checks
+    # that the README renders on PyPI (with the full addresses from hatch_build.py).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install build twine
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+
+  data-guard:
+    # Re-checks every tracked file for data formats, large files, notebooks and home-directory
+    # paths, in case the local pre-commit hook was skipped. The private deny-list only exists
+    # on the developer's machine, so CI cannot check for private strings (--ci).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python scripts/data_guard.py --ci --all
+
+  test:
+    needs: data-guard
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        # The optional extras too, so the MOFA+ and Harmony tests run instead of skipping.
+        run: python -m pip install -e ".[dev,mofa,harmony]"
+      - name: Lint and format check
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Tests
+        run: pytest
+
+  r-export:
+    # Builds the Seurat object from a synthetic export and runs the R tests
+    # (r/tests/testthat) against it. R packages come as binaries from Posit's public package
+    # manager and are cached between runs by setup-r-dependencies.
+    needs: data-guard
+    runs-on: ubuntu-latest
+    env:
+      ANZU_REQUIRE_R: "1"   # fail, rather than skip, if R or a package is missing
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          # Only what the packages require, as when a user installs them. By default the
+          # packages they merely suggest are installed too, which is slow and can fail on a
+          # package that anzu does not use.
+          dependencies: '"hard"'
+          packages: |
+            any::Seurat
+            any::testthat
+            any::jsonlite
+            bioc::rhdf5
+            bioc::anndataR
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Seurat export and R tests
+        # Every test that builds a Seurat object: the other jobs have no R, so these parts run
+        # only here. Add new ones to this list.
+        run: >-
+          pytest tests/integration/test_m7_commands.py tests/integration/test_modalities.py
+          tests/integration/test_protein_only.py tests/integration/test_structures_step.py
+          -k "seurat or with_and_without_protein or test_exports
+          or rna_sections_and_protein_sections or transcriptomics_and_structures"

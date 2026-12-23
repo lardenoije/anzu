@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>anzu report: {{ project }}</title>
+<style>
+  :root {
+    --surface: #fcfcfb; --surface-2: #f3f2ef; --border: #e6e5e0;
+    --text: #0b0b0b; --text-2: #52514e;
+    --good: #0ca30c; --warning: #fab219; --critical: #d03b3b; --info: #52514e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --surface: #1a1a19; --surface-2: #242423; --border: #383835; --text: #f0efec; --text-2: #c3c2b7; --info: #c3c2b7; }
+    figure img { background: #fcfcfb; border-radius: 6px; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface); color: var(--text);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 20px; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 16px; margin: 20px 0 8px; }
+  .meta { color: var(--text-2); font-size: 13px; }
+  nav a { color: var(--text-2); margin-right: 16px; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; margin: 8px 0 16px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--text-2); font-weight: 600; background: var(--surface-2); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .wrap { overflow-x: auto; }
+  .badge { display: inline-block; min-width: 44px; text-align: center; padding: 1px 8px; border-radius: 10px;
+           font-size: 12px; font-weight: 600; color: #0b0b0b; }
+  .badge.pass { background: var(--good); color: #fff; } .badge.warn { background: var(--warning); }
+  .badge.fail { background: var(--critical); color: #fff; } .badge.info { background: var(--surface-2); color: var(--info); border: 1px solid var(--border); }
+  .summary span { margin-right: 14px; }
+  figure { margin: 16px 0; } figure img { max-width: 100%; height: auto; }
+  figcaption { color: var(--text-2); font-size: 13px; margin-top: 4px; }
+  code { font-size: 12px; }
+  details { margin: 12px 0; } summary { cursor: pointer; color: var(--text-2); }
+  pre { background: var(--surface-2); padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>anzu report: {{ project }}</h1>
+  <div class="meta">Created {{ created }}{% if run.versions %} with anzu {{ run.versions.anzu }}{% endif %}.</div>
+  <p class="summary">
+    {% for level in ["fail", "warn", "pass", "info"] %}<span><span class="badge {{ level }}">{{ level }}</span> {{ counts[level] }}</span>{% endfor %}
+  </p>
+  <nav><a href="#summary">Run summary</a>{% for s in sections %}<a href="#{{ s.id }}">{{ s.title }}</a>{% endfor %}</nav>
+
+  <section id="summary">
+    <h2>Run summary</h2>
+    {% if run.last_run %}
+    {% set last = run.last_run %}
+    <h3>Last <code>anzu run</code></h3>
+    <p class="meta">Started {{ last.started }}; took {{ last.seconds | fmt }} seconds{% if last.force %}, with --force{% endif %}{% if last.get("from") %}, with --from {{ last.get("from") }}{% endif %}.
+      {% if last.stopped_at %}<strong>Stopped at {{ step_titles.get(last.stopped_at, last.stopped_at) }}</strong>: a check failed or the step stopped with an error.{% endif %}
+      Skipped steps kept the results of an earlier run, shown below.</p>
+    <div class="wrap"><table>
+      <tr><th>Step</th><th>Action</th><th>Reason</th><th>Seconds</th></tr>
+      {% for r in last.steps %}
+      <tr><td>{{ step_titles.get(r.step, r.step) }}</td><td>{{ r.action }}</td><td>{{ r.reason }}</td><td class="num">{{ r.get("seconds") | fmt }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+    {% if run.steps %}
+    <h3>Steps</h3>
+    <p class="meta">The latest result of each step. Peak memory is that of the step's process (anzu run starts each step in its own process);
+      quantification and registration also use worker processes, whose largest peak is shown separately.</p>
+    <div class="wrap"><table><tr><th>Step</th><th>Finished</th><th>Seconds</th><th>Peak memory (GB)</th><th>Largest worker (GB)</th><th>Worst finding</th></tr>
+      {% for name, step in run.steps.items() %}
+      <tr><td>{{ step_titles.get(name, name) }}</td><td>{{ step.finished }}</td><td class="num">{{ step.seconds | fmt }}</td>
+        <td class="num">{{ step.peak_memory.main_gb | fmt if step.peak_memory else "–" }}</td>
+        <td class="num">{{ step.peak_memory.largest_worker_gb | fmt if step.peak_memory and step.peak_memory.largest_worker_gb else "–" }}</td>
+        <td><span class="badge {{ step.worst_finding }}">{{ step.worst_finding }}</span></td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+    <h3>Warnings and failures</h3>
+    {% if attention %}
+    <div class="wrap"><table>
+      <tr><th>Level</th><th>Section</th><th>Sample</th><th>Message</th></tr>
+      {% for f in attention %}
+      <tr><td><span class="badge {{ f.level }}">{{ f.level }}</span></td><td><a href="#{{ f.section_id }}">{{ f.section }}</a></td><td>{{ f.sample or "all" }}</td><td>{{ f.message }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% else %}
+    <p>None.</p>
+    {% endif %}
+    {% if not_run %}
+    <h3>Steps that do not apply</h3>
+    <ul class="meta">
+      {% for reason, titles in not_run.items() %}<li>{{ titles | join(", ") }}: {{ reason }}.</li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% if config_yaml %}
+    <details><summary>Configuration used (every setting, with defaults filled in)</summary><pre><code>{{ config_yaml }}</code></pre></details>
+    {% endif %}
+    {% if run.versions %}
+    <details><summary>Software versions</summary>
+    <table><tr><th>Package</th><th>Version</th></tr>
+      {% for name, v in run.versions.items() %}<tr><td>{{ name }}</td><td>{{ v }}</td></tr>{% endfor %}
+    </table></details>
+    {% endif %}
+  </section>
+
+  {% for s in sections %}
+  <section id="{{ s.id }}">
+    <h2>{{ s.title }}</h2>
+    {% if s.kind == "inputs" %}
+    <div class="wrap"><table>
+      {# Columns for what at least one sample has: Xenium data, a protein image, cells from a file. #}
+      {% set with_cells = s.result.samples | selectattr("cells", "defined") | list %}
+      <tr><th>Sample</th>{% if has.rna %}<th>Xenium version</th><th>Pixel size (µm)</th><th>Xenium image (px)</th>{% endif %}<th>Cells</th>
+          {% if with_cells %}<th>Cell outlines</th><th>Nuclei</th><th>Fit to the nuclear stain</th><th>Best after moving (µm)</th>{% endif %}
+          {% if has.protein %}<th>Protein image</th><th>Data type</th><th>Channels</th><th>Protein pixel size (µm)</th><th>Protein image (px)</th><th>Levels</th><th>Tiled</th>{% endif %}
+          {% if has.rna and has.protein %}<th>Placement</th><th>Covers</th>{% endif %}</tr>
+      {% for x in s.result.samples %}
+      <tr><td>{{ x.sample_id }}</td>
+        {% if has.rna %}
+        <td>{{ x.xenium.software_version if x.xenium else "–" }}</td>
+        <td class="num">{{ x.xenium.pixel_size_um | fmt(4) if x.xenium else "–" }}</td>
+        <td class="num">{{ x.xenium.image_shape | fmt if x.xenium else "–" }}</td>
+        {% endif %}
+        <td class="num">{{ x.xenium.n_cells | fmt if x.xenium else (x.cells.n_cells | fmt if x.cells else "–") }}</td>
+        {% if with_cells %}
+        <td>{{ x.cells.file if x.cells else ("Xenium" if x.xenium else "–") }}</td>
+        <td class="num">{{ x.cells.n_nuclei | fmt if x.cells else "–" }}</td>
+        <td class="num">{{ x.cells.fit.correlation | fmt(2) if x.cells else "–" }}</td>
+        <td class="num">{{ x.cells.distance_um | fmt(2) if x.cells else "–" }}</td>
+        {% endif %}
+        {% if has.protein %}
+        <td>{{ x.protein.path.split("/")[-1] if x.protein else "–" }}</td>
+        <td>{{ x.protein.dtype if x.protein else "–" }}</td>
+        <td class="num">{{ x.protein.channels | length if x.protein else "–" }}</td>
+        <td class="num">{{ x.protein.pixel_size_um | fmt(4) if x.protein else "–" }}</td>
+        <td class="num">{{ x.protein.shape[1:] | fmt if x.protein and x.protein.shape else "–" }}</td>
+        <td class="num">{{ x.protein.levels if x.protein else "–" }}</td>
+        <td>{{ x.protein.is_tiled | fmt if x.protein else "–" }}</td>
+        {% endif %}
+        {% if has.rna and has.protein %}
+        <td>{{ x.placement.placement if x.placement else "–" }}</td>
+        <td class="num">{{ "%.0f%%" % (100 * x.placement.overlap_fraction) if x.placement and x.placement.overlap_fraction is not none else "–" }}</td>
+        {% endif %}</tr>
+      {% endfor %}
+    </table></div>
+    {% if with_cells %}
+    <p class="meta">Fit to the nuclear stain: the correlation between the stain and the drawn nuclei (or the centers of the cells,
+      without nuclei) in small windows spread over the cells. It is about 0 for outlines that do not belong to the image. The
+      last of these columns is how far the outlines would have to move to fit best.</p>
+    {% endif %}
+    {% for x in s.result.samples if x.protein %}
+    <h3>Channels of {{ x.sample_id }}</h3>
+    <p>{% for c in x.protein.channels %}<code>{{ c }}</code>{% if c in x.protein.excluded %} (excluded){% endif %}{{ ", " if not loop.last }}{% endfor %}</p>
+    {% endfor %}
+    {% endif %}
+
+    {% if s.kind == "qc_registration" %}
+    <p class="meta">Offsets are where the protein image shows the tissue relative to the Xenium image (x right, y down),
+      measured by phase correlation of the two DAPI images in tiles over the tissue.</p>
+    <div class="wrap"><table>
+      <tr><th>Sample</th><th>Tiles</th><th>Reliable</th><th>Median offset (µm)</th><th>90th pct (µm)</th><th>Mean dx (µm)</th><th>Mean dy (µm)</th>
+          <th>Rotation (°)</th><th>Scale</th><th>Rotation and scale move tissue by up to (µm)</th><th>Correlation after / before</th></tr>
+      {% for sample, x in s.result.summaries.items() %}
+      <tr><td>{{ sample }}</td><td class="num">{{ x.n_tiles | fmt }}</td><td class="num">{{ "%.0f%%" % (100 * x.fraction_reliable) }}</td>
+        <td class="num">{{ x.median_shift_um | fmt }}</td><td class="num">{{ x.p90_shift_um | fmt }}</td>
+        <td class="num">{{ x.mean_dx_um | fmt }}</td><td class="num">{{ x.mean_dy_um | fmt }}</td>
+        {# The affine fit needs enough reliable tiles; without it these fields are absent. #}
+        <td class="num">{{ x.get("affine_rotation_deg") | fmt }}</td><td class="num">{{ "%.5f" % x.affine_scale if x.get("affine_scale") is not none else "–" }}</td>
+        <td class="num">{{ x.get("affine_max_rotation_scale_displacement_um") | fmt }}</td>
+        <td class="num">{{ x.median_r_aligned | fmt(2) }} / {{ x.median_r_unaligned | fmt(2) }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+
+    {% if s.kind == "qc_ids" %}
+    {% set offsets = s.result.summaries.values() | rejectattr("offset_median_um", "none") | list %}
+    <div class="wrap"><table>
+      <tr><th>Sample</th><th>Cells</th><th>Without outline</th><th>Degenerate outlines</th><th>Outlines without cell</th><th>Duplicated IDs</th>
+          <th>Without nucleus</th>{% if offsets %}<th>Median offset (µm)</th><th>95th pct offset (µm)</th><th>Mean dx (µm)</th><th>Mean dy (µm)</th>{% endif %}
+          <th>Partly outside</th><th>Outside</th></tr>
+      {% for sample, x in s.result.summaries.items() %}
+      <tr><td>{{ sample }}</td><td class="num">{{ x.n_cells | fmt }}</td><td class="num">{{ x.n_without_outline | fmt }}</td><td class="num">{{ x.n_degenerate_outlines | fmt }}</td>
+        <td class="num">{{ x.n_outlines_without_cell | fmt }}</td><td class="num">{{ x.n_duplicated_ids | fmt }}</td>
+        <td class="num">{{ x.n_without_nucleus | fmt }}</td>
+        {% if offsets %}<td class="num">{{ x.offset_median_um | fmt }}</td>
+        <td class="num">{{ x.offset_p95_um | fmt }}</td><td class="num">{{ x.offset_mean_dx_um | fmt }}</td>
+        <td class="num">{{ x.offset_mean_dy_um | fmt }}</td>{% endif %}<td class="num">{{ x.n_partial | fmt }}</td><td class="num">{{ x.n_outside | fmt }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+
+    {% if s.kind == "quantify" %}
+    <p class="meta">Intensities are measured in the protein image's own pixels. A pixel belongs to a cell when its center lies
+      inside the cell outline; cytoplasm is the cell minus its own nucleus. Took {{ s.result.seconds | fmt }} seconds;
+      peak memory {{ s.result.memory.main_gb | fmt }} GB in the main process and {{ s.result.memory.largest_worker_gb | fmt }} GB in the largest worker.</p>
+    {% set dapi = s.result.summaries.values() | rejectattr("dapi_r_median", "none") | list %}
+    <div class="wrap"><table>
+      <tr><th>Sample</th><th>Cells</th><th>Measured</th><th>Degenerate outlines</th><th>Outside image</th><th>Without nucleus pixels</th>
+          <th>Median cell area (µm²)</th><th>Median nucleus fraction</th><th>Channels</th><th>Tiles</th>
+          {% if dapi %}<th>Median DAPI r per cell</th><th>10th pct DAPI r</th>{% endif %}</tr>
+      {% for sample, x in s.result.summaries.items() %}
+      <tr><td>{{ sample }}</td><td class="num">{{ x.n_cells | fmt }}</td><td class="num">{{ x.n_measured | fmt }}</td>
+        <td class="num">{{ x.n_degenerate | fmt }}</td><td class="num">{{ x.n_outside_image | fmt }}</td>
+        <td class="num">{{ x.n_without_nucleus_pixels | fmt }}</td><td class="num">{{ x.median_cell_area_um2 | fmt }}</td>
+        <td class="num">{{ x.median_nucleus_fraction | fmt(2) }}</td><td class="num">{{ x.n_channels | fmt }}</td>
+        <td class="num">{{ x.n_tiles | fmt }}</td>{% if dapi %}<td class="num">{{ x.dapi_r_median | fmt(2) }}</td><td class="num">{{ x.dapi_r_p10 | fmt(2) }}</td>{% endif %}</tr>
+      {% endfor %}
+    </table></div>
+    {% set first = s.result.summaries.values() | first %}
+    {% if first %}
+    <h3>Channels</h3>
+    <p class="meta">Median of the per-cell means (whole cell) and the fraction of saturated pixels inside cells.</p>
+    <div class="wrap"><table>
+      <tr><th>Channel</th>{% for sample in s.result.summaries %}<th>{{ sample }}: median</th><th>{{ sample }}: saturated</th>{% endfor %}</tr>
+      {% for channel in first.channels %}
+      <tr><td>{{ channel }}</td>
+        {% for sample, x in s.result.summaries.items() %}
+        {% set c = x.channels.get(channel) %}
+        <td class="num">{{ c.median_cell_mean | fmt if c else "–" }}</td>
+        <td class="num">{{ "%.2f%%" % (100 * c.saturated_fraction) if c and c.saturated_fraction is not none else "–" }}</td>
+        {% endfor %}</tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+    {% endif %}
+
+    {% if s.kind == "qc_channels" %}
+    <p class="meta">Flags are advice: no channel is dropped unless it is listed in <code>channels.exclude</code>.
+      Cell signal is the 99th percentile minus the median of the whole-cell means. Seam size is how strongly whole rows or
+      columns of the image step in brightness, as stitched acquisition tiles with different backgrounds cause. Suspected tiling is a suspicion: straight blocks or stripes on the channel's map confirm it.</p>
+    {% for sample, rows in s.result.channels.items() %}
+    {% set summ = s.result.summaries[sample] %}
+    <h3>{{ sample }}</h3>
+    <p class="meta">Measured on pyramid level {{ summ.level }} ({{ summ.level_um | fmt }} µm per pixel); background: {{ summ.background_method }};
+      tissue without protein data: {{ "%.2f%%" % (100 * summ.no_data_fraction) }}{% if summ.cell_area_covered is not none and summ.cell_area_covered is defined %};
+      the tissue found covers {{ "%.0f%%" % (100 * summ.cell_area_covered) }} of the area where cells lie{% endif %}.</p>
+    <div class="wrap"><table>
+      <tr><th>Channel</th><th>Flags</th><th>Saturated (cells)</th><th>Zero (tissue)</th><th>Levels used</th><th>Cell median</th>
+          <th>Cell signal</th><th>Signal (of range)</th><th>Background</th><th>Background spread</th><th>Signal over background</th><th>Seam size</th><th>Seam / signal</th></tr>
+      {% for r in rows %}
+      <tr><td>{{ r.channel }}</td><td>{{ r.flags }}</td>
+        <td class="num">{{ "%.2f%%" % (100 * r.saturated_fraction_cells) if r.saturated_fraction_cells is not none else "–" }}</td>
+        <td class="num">{{ "%.1f%%" % (100 * r.zero_fraction_tissue) if r.zero_fraction_tissue is not none else "–" }}</td>
+        <td class="num">{{ r.n_levels_tissue | fmt }}</td><td class="num">{{ r.cell_median | fmt }}</td>
+        <td class="num">{{ r.cell_signal | fmt }}</td>
+        <td class="num">{{ "%.2f%%" % (100 * r.signal_fraction_of_range) if r.signal_fraction_of_range is not none else "–" }}</td>
+        <td class="num">{{ r.background | fmt }}</td><td class="num">{{ r.background_spread | fmt }}</td>
+        <td class="num">{{ r.signal_over_background | fmt }}</td><td class="num">{{ r.seam_size | fmt }}</td><td class="num">{{ r.seam_ratio | fmt(2) }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endfor %}
+    {% endif %}
+
+    {% if s.kind == "qc_filters" %}
+    <p class="meta">Filters do not delete cells: they mark them in <code>tables/cells_qc.parquet</code>, and later steps use the cells that pass
+      every filter. "Alone" counts cells that only this filter removes.</p>
+    {% if s.result.summaries %}
+    <div class="wrap"><table>
+      <tr><th>Sample</th><th>Cells</th>{% for name in s.filter_names %}<th>{{ name.replace("pass_", "").replace("_", " ") }} (alone)</th>{% endfor %}<th>Kept</th></tr>
+      {% for sample, x in s.result.summaries.items() %}
+      <tr><td>{{ sample }}</td><td class="num">{{ x.n_cells | fmt }}</td>
+        {% for name in s.filter_names %}<td class="num">{% if name in x.removed %}{{ x.removed[name] | fmt }} ({{ x.removed_only_by[name] | fmt }}){% else %}–{% endif %}</td>{% endfor %}
+        <td class="num">{{ x.n_kept | fmt }} ({{ "%.1f%%" % (100 * x.n_kept / x.n_cells) if x.n_cells else "–" }})</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+    {% endif %}
+
+    {% if s.kind == "structures" and s.result.rows %}
+    {% for x in s.result.settings or [] %}
+    <p class="meta"><b>{{ x.structure }}</b>{% if x.note %}: {{ x.note }}{% endif %}<br>
+      Flags: {{ x.filters }}. Actions: {{ x.actions }}.</p>
+    {% endfor %}
+    <p class="meta">Structures can only be found where their stain was acquired: the stained region. Unstained tissue, after removing thin
+      slivers along the tissue edge, censors distances. Masks are in <code>structures/masks/</code>, one OME-TIFF per sample and structure;
+      the stained region can be replaced by a file (<code>stained_region</code>), for example after editing it in QuPath.</p>
+    <div class="wrap"><table>
+      <tr><th>Sample</th><th>Structure</th><th>Source</th><th>Tissue (mm²)</th><th>Stained region (mm²)</th><th>Unstained</th>
+          <th>Censors (mm²)</th><th>Dim side level</th><th>Registration median (µm)</th><th>90th pct (µm)</th></tr>
+      {% for x in s.result.rows %}
+      <tr><td>{{ x.sample_id }}</td><td>{{ x.structure }}</td><td>{{ x.source }}</td>
+        <td class="num">{{ x.tissue_mm2 | fmt }}</td><td class="num">{{ x.stained_mm2 | fmt }}</td>
+        <td class="num">{{ "%.1f%%" % (100 * x.unstained_fraction) if x.unstained_fraction is not none else "–" }}</td>
+        <td class="num">{{ x.censor_mm2 | fmt }}</td><td class="num">{{ "%.0f%%" % (100 * x.dim_level) if x.dim_level is not none else "–" }}</td>
+        <td class="num">{{ x.registration_median_shift_um | fmt }}</td><td class="num">{{ x.registration_p90_shift_um | fmt }}</td></tr>
+      {% endfor %}
+    </table></div>
+    <p class="meta">Structures are segmented within the stained region after subtracting the slowly changing tissue background, and
+      objects that are too small, at the tissue edge, very large, elongated or ring-shaped (vessel-like) are flagged. Every object then has
+      one of three roles:</p>
+    <ul class="meta">
+      <li><b>Kept</b>: a structure. Cells get their distance to the nearest kept structure.</li>
+      <li><b>Censoring</b>: not a structure, but it may be one (for example a structure cut by the tissue edge), so it
+        is treated like unstained tissue. A cell closer to it than to the nearest kept structure is
+        <i>censored</i>: it keeps its distance to the nearest kept structure, but that distance is only an upper bound, so the cell is
+        flagged (<code>&lt;name&gt;_censored</code>) and left out of the density by distance. Leave censored cells out of analyses that
+        use the distances, too.</li>
+      <li><b>Removed</b>: as if the object were not there. Nearby cells get their distance to the next kept structure and are not
+        flagged.</li>
+    </ul>
+    <p class="meta">What each flag does is set by <code>flag_actions</code> (above). By default, only likely artifacts are left out: small
+      objects are removed (mostly specks just above the threshold) and objects at the tissue edge censor. Large, elongated and ring-shaped
+      objects are kept, since they can be artifacts in one stain and the structure of interest in another; check them in the galleries.
+      Flags set to keep stay in the tables (the
+      objects' <code>flags</code>, the cells' <code>&lt;name&gt;_nearest_flags</code>), so they can be used to filter later instead. A
+      curation file changes single objects. Ready-made outlines are not filtered: their flags are recorded, but every outline
+      is kept unless its class or a curation file says otherwise. The flag counts in the table count every object with the flag,
+      whatever its role. Every object, with its role, is in <code>tables/structures.parquet</code>; the kept outlines are in
+      <code>structures/&lt;name&gt;.geojson</code>, the count at other thresholds in <code>tables/structure_sensitivity.csv</code>, a
+      curation template in <code>structures/curation/</code> and a file for editing the outlines (for example in QuPath) in
+      <code>structures/editing/</code>.</p>
+    <div class="wrap"><table>
+      <tr><th>Sample</th><th>Structure</th><th>Threshold</th><th>Objects</th><th>Kept</th><th>Censoring</th><th>Kept area (mm²)</th>
+          <th>Of stained region</th><th>Vessel-like</th><th>Too small</th><th>At tissue edge</th><th>Too large</th><th>Elongated</th></tr>
+      {% for x in s.result.rows %}
+      <tr><td>{{ x.sample_id }}</td><td>{{ x.structure }}</td>
+        <td>{{ "%s (%s)" % (x.threshold_rule, x.threshold | fmt) if x.threshold_rule else "ready-made" }}</td>
+        <td class="num">{{ x.n_objects }}</td><td class="num">{{ x.n_kept }}</td>
+        <td class="num">{{ x.n_censoring if x.n_censoring is not none else "–" }}</td><td class="num">{{ x.kept_mm2 | fmt }}</td>
+        <td class="num">{{ "%.2f%%" % (100 * x.kept_fraction_of_stained) if x.kept_fraction_of_stained is not none else "–" }}</td>
+        <td class="num">{{ x.n_vessel_like }}</td><td class="num">{{ x.n_below_min_area }}</td><td class="num">{{ x.n_tissue_edge }}</td>
+        <td class="num">{{ x.n_too_large }}</td><td class="num">{{ x.n_elongated }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% if s.result.sensitivity %}
+    <p class="meta">Sensitivity: the number and area of kept structures for every candidate threshold and for the threshold used times
+      0.5, 0.75, 1.5 and 2. A count that changes little around the threshold used means the result does not hinge on its exact value.</p>
+    <div class="wrap"><table>
+      <tr><th>Sample</th><th>Structure</th><th>Threshold rule</th><th>Threshold</th><th>Objects</th><th>Kept</th><th>Kept area (mm²)</th></tr>
+      {% for x in s.result.sensitivity %}
+      <tr><td>{{ x.sample_id }}</td><td>{{ x.structure }}</td><td>{{ x.rule }}</td><td class="num">{{ x.threshold | fmt }}</td>
+        <td class="num">{{ x.n_objects }}</td><td class="num">{{ x.n_kept }}</td><td class="num">{{ x.kept_mm2 | fmt }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+    {% if s.result.rows[0].n_cells is defined %}
+    <p class="meta">Each cell's distance to the nearest kept structure, from the cell outline to the structure outline (0 when they
+      touch or overlap), and from the cell centroid. Distances only mean something for cells whose centroid lies in the stained region.
+      A cell is censored when unstained tissue or a censoring object is closer to its centroid than the nearest structure, because a
+      structure could lie there: its distance is an upper bound. The counts and the median below use the cells in the stained region; the median leaves out censored cells. The raster
+      check measures the same distances on the label image and gives the 99th percentile of the difference, for distances up to the
+      limit of the check. Every cell, with both distances, is in <code>tables/structure_distances.parquet</code>; the columns are also in
+      the cell table of <code>anzu.h5mu</code>.</p>
+    <div class="wrap"><table>
+      <tr><th>Sample</th><th>Structure</th><th>Cells</th><th>In stained region</th><th>Touching</th><th>Censored</th>
+          <th>Median distance (µm)</th><th>Raster check, 99th pct (µm)</th></tr>
+      {% for x in s.result.rows %}
+      <tr><td>{{ x.sample_id }}</td><td>{{ x.structure }}</td><td class="num">{{ x.n_cells }}</td>
+        <td class="num">{{ x.n_cells_in_stained_region }}</td><td class="num">{{ x.n_cells_touching }}</td>
+        <td class="num">{{ x.n_cells_censored }}</td><td class="num">{{ x.median_dist_um | fmt }}</td>
+        <td class="num">{{ x.raster_check_p99_um | fmt }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+    {% endif %}
+
+    {% if s.kind == "agreement" and s.result.rows %}
+    <p class="meta">Cells that pass every filter. Xenium detects a small fraction of each cell's transcripts, so most cells
+      have zero counts even when they express the gene; this caps every correlation between the modalities, and the fold
+      enrichment is the more informative measure. Fold enrichment: overlap between RNA-positive cells and the same number of
+      top-protein cells, divided by the overlap expected by chance; tied protein values at the cutoff count fractionally.
+      This table uses whole-cell protein and RNA; <code>tables/agreement.csv</code> has every compartment. The largest possible
+      fold is the number of cells divided by the number of RNA-positive cells, so folds are comparable only between rows with
+      similar RNA-positive fractions: compare protein compartments against the same RNA counts, not whole-cell with nuclear RNA.</p>
+    <div class="wrap"><table>
+      <tr><th>Sample</th><th>Gene / protein</th><th>RNA-positive</th><th>Spearman (counts)</th><th>Spearman (normalized)</th>
+          <th>Fold enrichment</th><th>Interval</th><th>Largest possible</th><th>Median percentile at 0 / 1 / 2 / 3+ transcripts</th><th>Protein flags</th></tr>
+      {% for r in s.result.rows %}
+      <tr><td>{{ r.sample_id }}</td><td>{{ r.gene }} / {{ r.protein }}</td>
+        <td class="num">{{ "%.1f%%" % (100 * r.fraction_rna_positive) if r.fraction_rna_positive is not none else "–" }}</td>
+        <td class="num">{{ r.spearman_counts | fmt(2) }}</td><td class="num">{{ r.spearman_normalized | fmt(2) }}</td>
+        <td class="num">{{ r.fold_enrichment | fmt(3) }}</td>
+        <td class="num">{% if r.fold_ci_low is not none %}{{ r.fold_ci_low | fmt(3) }} to {{ r.fold_ci_high | fmt(3) }}{% else %}–{% endif %}</td>
+        <td class="num">{{ r.fold_maximum | fmt(3) }}</td>
+        <td class="num">{{ r.median_percentile_0 | fmt(2) }} / {{ r.median_percentile_1 | fmt(2) }} / {{ r.median_percentile_2 | fmt(2) }} / {{ r["median_percentile_3+"] | fmt(2) }}</td>
+        <td>{{ r.protein_flags or "–" }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% if s.result.labels %}
+    <h3>Cell type labels</h3>
+    <div class="wrap"><table>
+      <tr><th>Sample</th><th>Label</th><th>Protein</th><th>Labeled cells</th><th>Fold enrichment</th><th>Interval</th></tr>
+      {% for r in s.result.labels %}
+      <tr><td>{{ r.sample_id }}</td><td>{{ r.label }}</td><td>{{ r.protein }}</td><td class="num">{{ r.n_labeled | fmt }}</td>
+        <td class="num">{{ r.fold_enrichment | fmt(3) }}</td>
+        <td class="num">{% if r.fold_ci_low is not none %}{{ r.fold_ci_low | fmt(3) }} to {{ r.fold_ci_high | fmt(3) }}{% else %}–{% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+    {% endif %}
+
+    {% if s.kind == "integrate" and s.result.summary %}
+    {% set x = s.result.summary %}
+    {% set by = x.cells_by_modality if x.cells_by_modality is defined else {} %}
+    <p class="meta">{{ x.n_cells | fmt }} cells that pass the filters of their sample's modalities{% if x.n_genes is not none %}; {{ x.n_genes | fmt }} genes{% endif %}{% if x.n_channels is not none %}; {{ x.n_channels | fmt }} protein channels{% endif %}.
+      {% if by.joint is defined and by.joint != x.n_cells %}Not every sample has both modalities: RNA covers {{ by.get("rna", 0) | fmt }} cells, protein
+      {{ by.get("protein", 0) | fmt }}, and the joint clustering the {{ by.joint | fmt }} cells of the samples with both.{% endif %}
+      {% if x.rna_normalization %}RNA: {{ x.rna_normalization.replace("_", " ") }} normalization, log1p, scaling{{ ", Harmony" if x.rna_batch_correction == "harmony" else "" }}.{% endif %}
+      {% if x.protein_transform %}Protein: background subtraction,
+      {{ "arcsinh, " if x.protein_transform == "arcsinh" else "" }}z-score per section{{ ", Harmony" if x.batch_correction == "harmony" else "" }}.{% endif %}
+      {% if x.joint_method %}Main joint clustering: {{ x.joint_method }}{% if x.refine_anchor %} ({{ "RNA" if x.refine_anchor == "rna" else "protein" }}
+      as anchor, {{ x.refine_mode }} mode){% endif %}.{% if x.median_rna_weight is defined %} Median WNN weight of RNA:
+      {{ x.median_rna_weight | fmt(2) }}.{% endif %}{% else %} No joint clustering: no sample has both modalities.{% endif %}
+      Everything is in <code>anzu.h5mu</code>.</p>
+    <div class="wrap"><table>
+      <tr><th>Clustering</th><th>Clusters</th></tr>
+      {% for name, n in x.clusterings.items() %}<tr><td>{{ name }}</td><td class="num">{{ n | fmt }}</td></tr>{% endfor %}
+    </table></div>
+    {% if s.result.stability %}
+    {% set limits = s.result.stability_limits %}
+    <h3>Stability of the clusters</h3>
+    <p class="meta">Leiden clustering visits the cells in a random order. Each clustering was repeated {{ limits.n_repeats }} times on the same
+      neighbor graph with another random seed. Agreement is the adjusted Rand index (ARI) between the clusters and each repeat:
+      1 for identical clusters, about 0 for unrelated ones. A low value means that the cells do not form clear groups, so where one
+      cluster ends and the next begins is arbitrary: do not draw conclusions from its single clusters. A high value does not prove that
+      the clusters are cell types; stable clusters can also follow staining artifacts or sections. The last column lists the clusters that
+      overlap less than {{ "%.0f%%" % (100 * limits.min_overlap) }} on average with the most similar cluster of each repeat (all clusters:
+      <code>tables/stability_clusters.csv</code>).{% if x.refine_anchor %} The refined joint clusters are as stable as the
+      {{ "RNA" if x.refine_anchor == "rna" else "protein" }} clusters they start from; every split has its own test, below.{% endif %}</p>
+    <div class="wrap"><table>
+      <tr><th>Clustering</th><th>Mean ARI</th><th>Lowest to highest</th><th>Clusters</th><th>Clusters in the repeats</th><th>Result</th><th>Unstable clusters</th></tr>
+      {% for r in s.result.stability %}
+      <tr><td>{{ s.result.names.get(r.clustering, r.clustering) }}</td><td class="num">{{ r.ari_mean | fmt(2) }}</td>
+        <td class="num">{{ r.ari_min | fmt(2) }} to {{ r.ari_max | fmt(2) }}</td><td class="num">{{ r.n_clusters }}</td>
+        <td class="num">{{ r.n_clusters_min }} to {{ r.n_clusters_max }}</td>
+        <td>{% if r.stable %}stable{% else %}<span class="badge warn">unstable</span>{% endif %}</td>
+        <td>{{ "all" if r.cells_in_unstable == 1 else (r.unstable_clusters or "–") }}{% if 0 < r.cells_in_unstable < 1 %} ({{ "%.0f%%" % (100 * r.cells_in_unstable) }} of cells){% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+    {% if s.result.metrics %}
+    <h3>Agreement between clusterings</h3>
+    <p class="meta">Adjusted Rand index (ARI) and normalized mutual information (NMI): 1 for identical clusterings, about 0 (ARI)
+      for unrelated ones.</p>
+    <div class="wrap"><table>
+      <tr><th>Clustering</th><th>Compared with</th><th>Cells</th><th>ARI</th><th>NMI</th></tr>
+      {% for r in s.result.metrics %}
+      <tr><td>{{ s.result.names.get(r.a, r.a) }}</td><td>{{ s.result.names.get(r.b, r.b) }}</td><td class="num">{{ r.n_cells | fmt }}</td>
+        <td class="num">{{ r.ari | fmt(2) }}</td><td class="num">{{ r.nmi | fmt(2) }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+    {% if s.result.refinement %}
+    <h3>Refinement</h3>
+    <p class="meta">Each cluster of the anchor modality is split by the other modality only when every part has enough cells,
+      the split comes back when random subsets of the cluster are clustered again (stability: mean ARI), and every part
+      appears in enough samples. The reason column says why a cluster was not split. Subclusters list the features that
+      differ most from the rest of their cluster (difference of normalized means).{% if x.refine_exclude_markers %}
+      Not allowed to split clusters (<code>refine.exclude_markers</code>): {{ x.refine_exclude_markers | join(", ") }}.{% endif %}</p>
+    <div class="wrap"><table>
+      <tr><th>Anchor cluster</th><th>Cells</th><th>Split</th><th>Stability</th><th>Marker</th><th>Subclusters, or why not split</th></tr>
+      {% for r in s.result.refinement %}
+      <tr><td>{{ r.anchor_cluster }}</td><td class="num">{{ r.n_cells | fmt }}</td><td>{{ "yes" if r.split else "no" }}</td>
+        <td class="num">{{ r.stability | fmt(2) if r.stability is not none else "–" }}</td><td>{{ r.markers or "–" }}</td>
+        <td>{{ r.subclusters if r.split else r.reason }}{% if r.flags %}<br><span class="badge warn">flag</span> {{ r.flags }}{% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% if s.result.gating and s.result.gating_method == "reference" %}
+    <h4>Marker calls against a negative reference</h4>
+    <p class="meta">Markers mode calls a cell high in a channel when it is brighter than a high quantile
+      (<code>refine.reference_quantile</code>) of a negative reference in the same sample: the anchor clusters with the lowest mean
+      in that channel, or a control channel imaged with the same dye (<code>refine.controls</code>). About 1% of reference cells
+      are high by construction, so a cluster with a few percent high cells shows no signal above the reference. The best cluster
+      is the one with the most high cells. Thresholds are raw cell means.</p>
+    <div class="wrap"><table>
+      <tr><th>Channel</th><th>Sample</th><th>Reference</th><th>Threshold</th><th>High, all cells</th><th>Best cluster</th><th>High in it</th></tr>
+      {% for r in s.result.gating %}
+      <tr><td>{{ r.channel }}</td><td>{{ r.sample_id }}</td><td>{{ r.reference }}</td>
+        <td class="num">{{ r.threshold | fmt(3) if r.threshold is not none else "–" }}</td>
+        <td class="num">{{ "%.1f%%" % (100 * r.high_fraction) if r.high_fraction is not none else "–" }}</td>
+        <td>{{ r.best_cluster or "–" }}</td>
+        <td class="num">{{ "%.1f%%" % (100 * r.best_cluster_high_fraction) if r.best_cluster_high_fraction is not none else "–" }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+    {% if s.result.subclusters %}
+    <h4>Spatial check of the subclusters: suspected tiling artifacts</h4>
+    <p class="meta">Tile seams and regional staining differences appear in every section, so the sample check does not catch
+      them. Concentration compares how a subcluster and the rest of its cluster are spread over square blocks of tissue, after
+      removing what random groups of the same size give: 0 means spread like its cluster, 1 means in entirely different blocks
+      (median over the samples where it appears, and the largest). From <code>refine.flag_concentration</code> on, a subcluster is
+      flagged as a <strong>suspected tiling artifact</strong>: it sits in other blocks of tissue than its own cluster, as tile seams
+      and regional staining make it. The flag is a suspicion, not a verdict: a real cell state can be regional too, so the subcluster
+      is kept. Confirm on the map below (rectangular blocks along the acquisition tiles point to an artifact). The last drivers column lists the driving channels that channel QC flagged for suspected tiling, with the number of samples where they were flagged.</p>
+    <div class="wrap"><table>
+      <tr><th>Subcluster</th><th>Cells</th><th>Drivers</th><th>Concentration (median)</th><th>Largest</th><th>Samples</th>
+          <th>Drivers with suspected tiling</th><th>Suspected tiling artifact</th></tr>
+      {% for r in s.result.subclusters %}
+      <tr><td>{{ r.subcluster }}</td><td class="num">{{ r.n_cells | fmt }}</td><td>{{ r.drivers }}</td>
+        <td class="num">{{ r.concentration | fmt(2) if r.concentration is not none else "–" }}</td>
+        <td class="num">{{ r.concentration_max | fmt(2) if r.concentration_max is not none else "–" }}</td>
+        <td class="num">{{ r.n_samples_checked }}</td><td>{{ r.tiled_drivers or "–" }}</td>
+        <td>{% if r.suspected_tiling_artifact %}<span class="badge warn">yes</span> check map{% else %}–{% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+    {% elif s.result.additions %}
+    <h3>What the joint clustering adds</h3>
+    <p class="meta">For each joint cluster: the RNA and protein clusters most of its cells come from, and whether it splits one of
+      them (the single-modality cluster is divided over two or more joint clusters, each holding at least 10% of it). For a
+      split, the markers of the other modality that differ most from the rest of the split cluster are listed.</p>
+    <div class="wrap"><table>
+      <tr><th>Joint cluster</th><th>Cells</th><th>Main RNA cluster</th><th>Splits it, driven by protein</th>
+          <th>Main protein cluster</th><th>Splits it, driven by RNA</th></tr>
+      {% for r in s.result.additions %}
+      <tr><td>{{ r.joint_cluster }}</td><td class="num">{{ r.n_cells | fmt }}</td>
+        <td>{{ r.best_rna_cluster }} ({{ "%.0f%%" % (100 * r.best_rna_cluster_share_of_joint) }} of the joint cluster)</td>
+        <td>{{ r.rna_split_driven_by if r.splits_rna_cluster else "–" }}</td>
+        <td>{{ r.best_protein_cluster }} ({{ "%.0f%%" % (100 * r.best_protein_cluster_share_of_joint) }})</td>
+        <td>{{ r.protein_split_driven_by if r.splits_protein_cluster else "–" }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+    {% endif %}
+
+    {% if s.kind == "proximity" %}
+    <p class="meta">How cell types{{ " and transcripts" if has.rna }} are spread around the structures. Each cluster's
+      cells {{ "and each gene's transcripts " if has.rna }}are counted by their distance to the nearest structure and
+      divided by the tissue area at that distance. Distance is continuous: counts and area are
+      smoothed with the same Gaussian kernel (the structure's <code>kde_bandwidth_um</code>), so
+      no distance bands are chosen. The tissue{{ ", cells and transcripts" if has.rna else " and cells" }} that count are those of the
+      structures step: the stained region, without what is closer to censored tissue than to any
+      structure.</p>
+    <p class="meta"><b>Relative density</b>: the density at a distance divided by the density over
+      the whole region (1: as dense as anywhere). <b>Relative share</b>: the same for a cluster's
+      share of the cells{{ " or a gene's share of the transcripts" if has.rna }}, which separates "this cell type
+      gathers here" from "there are more cells here".{% if has.rna %} Transcripts are counted by their own
+      position, so cell segmentation plays no part in the gene curves.{% endif %}</p>
+    <p class="meta">Samples of one donor (the sample's <code>donor</code> setting) are added up, so
+      each donor counts once; all donors together is the mean of the donors' log curves. These are
+      descriptions, not tests: whether a change is larger than the variation between donors and
+      between structures is the subject of the next part of this analysis. Tables:
+      <code>tables/proximity_curves.parquet</code> and <code>tables/proximity_summary.csv</code>.</p>
+    {% endif %}
+
+    {% if s.kind == "export" %}
+    <div class="wrap"><table>
+      <tr><th>Export</th><th>Written to</th><th>Details</th></tr>
+      {% if s.result.exports.seurat %}{% set e = s.result.exports.seurat %}
+      <tr><td>Seurat (R)</td><td><code>{{ e.get("path") or e.inputs }}</code></td>
+        <td>{% if e.get("path") %}{{ e.n_cells | fmt }} cells; read in R with <code>readRDS("anzu_seurat.rds")</code>{% else %}Not built; build it in R with <code>{{ e.command }}</code>{% endif %}</td></tr>
+      {% endif %}
+      {% if s.result.exports.spatialdata %}{% set e = s.result.exports.spatialdata %}
+      <tr><td>SpatialData (Python)</td><td><code>{{ e.get("path", "–") }}</code></td>
+        <td>Images: {{ e.images }}.
+          {% for sample, x in e.samples.items() %}{{ sample }}: {{ x.get("n_cells", 0) | fmt }} cell outlines{% if x.get("dapi") %}, DAPI at {{ x.dapi.pixel_um }} µm per pixel{% endif %}{% if x.get("protein") %}, protein at {{ x.protein.pixel_um }} µm per pixel{% endif %}{{ "; " if not loop.last }}{% endfor %}.
+          Read with <code>spatialdata.read_zarr("anzu_spatialdata.zarr")</code>.</td></tr>
+      {% endif %}
+    </table></div>
+    <p class="meta">How to read the exports and add full-resolution images: docs/exports.md.</p>
+    {% endif %}
+
+    {% if s.findings %}
+    <h3>Findings</h3>
+    <div class="wrap"><table>
+      <tr><th>Level</th><th>Sample</th><th>Check</th><th>Message</th></tr>
+      {% for f in s.findings %}
+      <tr><td><span class="badge {{ f.level }}">{{ f.level }}</span></td><td>{{ f.sample or "all" }}</td><td>{{ f.check }}</td><td>{{ f.message }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+
+    {% for fig in s.figures if fig.src %}
+    <figure><img src="{{ fig.src }}" alt="{{ fig.caption }}"><figcaption>{{ fig.caption }}</figcaption></figure>
+    {% endfor %}
+  </section>
+  {% endfor %}
+
+</main>
+</body>
+</html>
