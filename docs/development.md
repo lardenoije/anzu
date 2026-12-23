@@ -56,6 +56,8 @@ pytest                      # all tests (about half an hour)
 pytest tests/unit           # unit tests only (a few minutes)
 ```
 
+On GitHub, a push that changes only documentation (`docs/`, README, changelog, citation file, license) skips the full tests; the data guard, the package build and the check of the README's links always run.
+
 The Seurat export is tested from both sides: `tests/integration/test_m7_commands.py` builds
 an export from synthetic data, runs `r/anzu_to_seurat.R`, and then runs the R tests in
 `r/tests/testthat` against the object. Tests of runs with one modality and of structures build
@@ -101,4 +103,4 @@ A release is a GitHub release with a tag `vX.Y.Z`. Publishing it starts two thin
 3. Merge to `main` and check that CI and the documentation build pass.
 4. On GitHub: Releases, Draft a new release, tag `vX.Y.Z` on `main`, the changelog entries as the description, Publish. The workflow stops if the tag does not match the version in `pyproject.toml`.
 
-Zenodo takes the title, authors, license and description from `CITATION.cff`, which also drives GitHub's "Cite this repository". There is no `.zenodo.json`, because Zenodo would then ignore `CITATION.cff`.
+Zenodo takes the title, authors, license and description from `CITATION.cff`, which also drives GitHub's "Cite this repository". There is no `.zenodo.json`, because Zenodo would then ignore `CITATION.cff`. The DOI in `CITATION.cff` and the README stands for all versions, so it stays the same.

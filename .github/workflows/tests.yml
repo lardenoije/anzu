@@ -1,8 +1,10 @@
-# Continuous integration (CI): runs on every push and pull request.
+# Continuous integration (CI): runs on every push to a branch and on every pull request. Not on
+# tags: a release tag marks a commit of main that has been tested already.
 name: tests
 
 on:
   push:
+    branches: ["**"]
   pull_request:
 
 jobs:
@@ -15,24 +17,45 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: python -m pip install build twine
+      - run: python -m pip install build twine pytest
       - run: python -m build
       - run: python -m twine check --strict dist/*
+      # Needs neither anzu nor its dependencies, and runs for documentation changes too.
+      - run: python -m pytest --noconftest tests/unit/test_pypi_readme.py
 
   data-guard:
     # Re-checks every tracked file for data formats, large files, notebooks and home-directory
     # paths, in case the local pre-commit hook was skipped. The private deny-list only exists
     # on the developer's machine, so CI cannot check for private strings (--ci).
     runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the full history, to compare with the commit before the push
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: python scripts/data_guard.py --ci --all
+      - name: Does anything other than documentation change?
+        # The full tests are skipped only when every changed file is documentation. When the
+        # comparison is not possible (a new branch, a rewritten history), they run.
+        id: changes
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          code=true
+          docs='^(docs/|(README|CHANGELOG)\.md$|CITATION\.cff$|LICENSE$)'
+          if files=$(git diff --name-only --no-renames "$BEFORE" HEAD) && [ -n "$files" ] &&
+             ! grep -qvE "$docs" <<< "$files"; then
+            code=false
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
 
   test:
     needs: data-guard
+    if: needs.data-guard.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -60,6 +83,7 @@ jobs:
     # (r/tests/testthat) against it. R packages come as binaries from Posit's public package
     # manager and are cached between runs by setup-r-dependencies.
     needs: data-guard
+    if: needs.data-guard.outputs.code == 'true'
     runs-on: ubuntu-latest
     env:
       ANZU_REQUIRE_R: "1"   # fail, rather than skip, if R or a package is missing

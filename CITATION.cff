@@ -8,6 +8,7 @@ authors:
 license: BSD-3-Clause
 version: 0.1.0
 date-released: "2026-12-23"   # ISO 8601, as the CFF format requires
+doi: 10.5281/zenodo.25576779   # stands for all versions (Zenodo)
 repository-code: "https://github.com/lardenoije/anzu"
 url: "https://lardenoije.github.io/anzu/"
 abstract: >-

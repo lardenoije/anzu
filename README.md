@@ -5,6 +5,8 @@
   </picture>
 </h1>
 
+[![DOI: 10.5281/zenodo.25576779](https://zenodo.org/badge/DOI/10.5281/zenodo.25576779.svg)](https://doi.org/10.5281/zenodo.25576779)
+
 anzu combines [10x Genomics Xenium](https://www.10xgenomics.com/platforms/xenium) imaging-based spatial transcriptomics with multiplexed protein imaging (for example [CODEX/PhenoCycler](https://www.akoyabio.com/phenocycler/)) of the **same tissue section**, cell by cell. From a Xenium output folder and a protein image registered to it, it measures every protein channel in every Xenium cell, checks the quality of each step, compares the two modalities, and clusters them separately and together. It can also measure how cells and transcripts are spread around stained structures in the section, such as amyloid plaques or vessels. It writes a report and files for further analysis in R ([Seurat](https://satijalab.org/seurat/)) or Python ([SpatialData](https://spatialdata.scverse.org), [scanpy](https://scanpy.readthedocs.io)).
 
 anzu also works with one of the two modalities: Xenium data without a protein image, or a protein image without Xenium data, with cell outlines you provide (see [Which data you need](#which-data-you-need)).
@@ -130,7 +132,9 @@ anzu builds on these packages; please cite the ones your analysis relies on (ref
 
 ## Citation
 
-If you use anzu, cite it as described in [CITATION.cff](CITATION.cff) (GitHub shows it under "Cite this repository"), and cite the tools it builds on. The citation file also lists the [original workflow and the preprint](#credits) anzu is based on.
+If you use anzu, cite it as described in [CITATION.cff](CITATION.cff) (GitHub shows it under "Cite this repository"), with the DOI [10.5281/zenodo.25576779](https://doi.org/10.5281/zenodo.25576779), and cite the tools it builds on. The citation file also lists the [original workflow and the preprint](#credits) anzu is based on.
+
+This DOI stands for all versions and leads to the newest one. To cite the exact version you used, take its own DOI from the list of versions on that page.
 
 ## License
 
